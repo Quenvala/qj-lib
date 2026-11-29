@@ -45,19 +45,22 @@ function fieldsFor(kind, it) {
   const v = it?.vg || {}
   if (kind === 'card') {
     const sp = SP.includes(v.kind)
-    return [['name', '名字', 'line'], ['vg.kind', '大类', 'sel', opts(CARD_KINDS)],
+    // 常改的放最前：效果、备注、威胁、星级、动作（11-29 用户定），其余照原顺序在下面
+    return [['vg.text', '效果', 'text'], ['vg.note', '备注', 'note'],
+      ...(sp ? [] : [['vg.threat', '威胁', 'threat'], ['vg.star', '星级', 'stars']]),
+      ['vg.action', '动作（动画用）', 'line'],
+      ['name', '名字', 'line'], ['vg.kind', '大类', 'sel', opts(CARD_KINDS)],
       ...(sp ? (v.kind === '神识' ? [['sxwho', '携带角色（点一下加进、拿出他的神识牌）', 'sxwho'], ['vg.tags', '标签', 'multi', opts(['通用神识'])]] : []) : [
         ...(SKILLS[v.kind] ? [['vg.skill', '小类', 'sel', [...none(), ...opts(SKILLS[v.kind])]]] : []),
         ['vg.route', '路数', 'sel', [...none(), ...opts(ROUTES)]],
         ['vg.owner', '所属角色', 'sel', charOpts()],
-        ...(v.owner && S.chars.has(v.owner) ? [['vg.count', '开局张数（0 = 不在起始牌库）', 'deckn']] : []),
-        ['vg.star', '星级', 'stars'], ['vg.threat', '威胁', 'threat']]),
-      ['vg.text', '效果', 'text'], ['vg.action', '动作（动画用）', 'line'], ['vg.note', '备注', 'note']]
+        ...(v.owner && S.chars.has(v.owner) ? [['vg.count', '开局张数（0 = 不在起始牌库）', 'deckn']] : [])])]
   }
-  if (kind === 'item') return [['name', '名字', 'line'], ['vg.type', '种类', 'sel', opts(Object.keys(ITEM_TYPES))],
+  if (kind === 'item') return [['vg.text', '效果', 'text'], ['vg.note', '备注', 'note'], ['vg.star', '星级', 'stars'],
+    ['name', '名字', 'line'], ['vg.type', '种类', 'sel', opts(Object.keys(ITEM_TYPES))],
     ['vg.sub', '细类', 'sel', [...none(), ...opts(ITEM_TYPES[v.type] || [])]], ['vg.owner', '所属角色', 'sel', charOpts()],
     ...(v.type === '装备' ? [['vg.tags', '标签', 'multi', opts(['神兵'])]] : []),
-    ['vg.star', '星级', 'stars'], ['vg.text', '效果', 'text'], ['vg.source', '来源', 'note'], ['vg.note', '备注', 'note']]
+    ['vg.source', '来源', 'note']]
   if (kind === 'enemy') return [['name', '名字', 'line'], ['vg.short', '单字', 'line'], ['vg.group', '分组', 'group'],
     ['vg.hp', '气血', 'num5'], ['vg.sx', '神识', 'num'], ['vg.height', '身高（厘米，连帽子武器）', 'num5'],
     ['vg.text', '行动（一行一个「行动名：效果」）', 'text'], ['vg.traits', '特性（一行一条「名：效果」）', 'text'], ['vg.pattern', '行动规律', 'note'],
