@@ -16,7 +16,9 @@ const KINDS = {
   char: { rel: '条目/角色.json', label: '角色', prefix: 'h' },
 }
 // 选项照电脑编辑器（编辑器\entries.js）
-const NORMAL_KINDS = ['武艺', '法术', '绝技', '身法', '真气', '仪态']   // 神识、神摧要连带改角色的清单，手机上不改大类
+const NORMAL_KINDS = ['武艺', '法术', '绝技', '身法', '真气', '仪态']
+const SP = ['神识', '神摧']                     // 改成、改出这两类要连带改角色的清单（照电脑编辑器 changeCardKind）
+const CARD_KINDS = [...NORMAL_KINDS, ...SP]
 const SKILLS = {
   武艺: ['拳脚', '剑术', '刀法', '长兵', '短械', '暗器', '重器', '箭术', '软兵'],
   法术: ['咒法', '真言', '妖法', '仙诀', '符术'],
@@ -29,9 +31,10 @@ const ITEM_TYPES = {
   功法: ['心法', '神通'],
 }
 const DEFAULTS = {
-  card: () => ({ owner: '', kind: '武艺', skill: '', route: '', star: 1, count: 1, action: '', text: '', note: '', threat: null }),
+  card: () => ({ owner: '', kind: '武艺', skill: '', route: '', star: 1, count: 0, action: '', text: '', note: '', threat: null }),
   item: () => ({ owner: '', type: '物品', sub: '', tags: [], star: 1, source: '', text: '', note: '' }),
   enemy: () => ({ short: '', color: '', group: '', hp: 0, sx: 0, height: 0, loot: [], traits: '', pattern: '', text: '', note: '', demo: '' }),
+  char: () => ({ short: '', color: '', race: '', school: '', hp: 0, sx: 0, height: 0, routes: [], equip: '', gongfa: '', items: [], deck: [], sxc: [], demo: '' }),
 }
 const uid = p => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6)
 const none = l => [['', l || '（无）']]
@@ -41,14 +44,15 @@ const charOpts = () => [['', '不限'], ...(S.rows.char || []).map(r => [r.item.
 function fieldsFor(kind, it) {
   const v = it?.vg || {}
   if (kind === 'card') {
-    const sp = ['神识', '神摧'].includes(v.kind)
-    return [['name', '名字', 'line'],
-      ...(sp ? [] : [['vg.kind', '大类', 'sel', opts(NORMAL_KINDS)],
+    const sp = SP.includes(v.kind)
+    return [['name', '名字', 'line'], ['vg.kind', '大类', 'sel', opts(CARD_KINDS)],
+      ...(sp ? (v.kind === '神识' ? [['sxwho', '携带角色（点一下加进、拿出他的神识牌）', 'sxwho'], ['vg.tags', '标签', 'multi', opts(['通用神识'])]] : []) : [
         ...(SKILLS[v.kind] ? [['vg.skill', '小类', 'sel', [...none(), ...opts(SKILLS[v.kind])]]] : []),
         ['vg.route', '路数', 'sel', [...none(), ...opts(ROUTES)]],
         ['vg.owner', '所属角色', 'sel', charOpts()],
-        ['vg.star', '星级', 'stars']]),
-      ['vg.threat', '威胁', 'threat'], ['vg.text', '效果', 'text'], ['vg.action', '动作（动画用）', 'line'], ['vg.note', '备注', 'note']]
+        ...(v.owner && S.chars.has(v.owner) ? [['vg.count', '开局张数（0 = 不在起始牌库）', 'deckn']] : []),
+        ['vg.star', '星级', 'stars'], ['vg.threat', '威胁', 'threat']]),
+      ['vg.text', '效果', 'text'], ['vg.action', '动作（动画用）', 'line'], ['vg.note', '备注', 'note']]
   }
   if (kind === 'item') return [['name', '名字', 'line'], ['vg.type', '种类', 'sel', opts(Object.keys(ITEM_TYPES))],
     ['vg.sub', '细类', 'sel', [...none(), ...opts(ITEM_TYPES[v.type] || [])]], ['vg.owner', '所属角色', 'sel', charOpts()],
@@ -57,12 +61,94 @@ function fieldsFor(kind, it) {
   if (kind === 'enemy') return [['name', '名字', 'line'], ['vg.short', '单字', 'line'], ['vg.group', '分组', 'group'],
     ['vg.hp', '气血', 'num5'], ['vg.sx', '神识', 'num'], ['vg.height', '身高（厘米，连帽子武器）', 'num5'],
     ['vg.text', '行动（一行一个「行动名：效果」）', 'text'], ['vg.traits', '特性（一行一条「名：效果」）', 'text'], ['vg.pattern', '行动规律', 'note'],
-    ['vg.loot', '随身物品', 'loot'], ['lore', '台词（一行一句「行动名：「台词」」）', 'lore'], ['vg.note', '备注', 'note']]
+    ['vg.loot', '随身物品', 'idlist', 'item'], ['lore', '台词（一行一句「行动名：「台词」」）', 'lore'], ['vg.note', '备注', 'note']]
   return [['name', '名字', 'line'], ['vg.short', '单字', 'line'], ['vg.race', '种族', 'line'], ['vg.school', '门派', 'line'],
     ['vg.hp', '气血', 'num5'], ['vg.sx', '神识', 'num'], ['vg.height', '身高（厘米）', 'num5'], ['vg.routes', '路数', 'multi', opts(ROUTES)],
+    ['vg.deck', '起始牌库', 'deck'], ['vg.items', '起始物品（开场随机带 2 件）', 'idlist', 'item'], ['vg.sxc', '神识牌', 'idlist', 'card'],
+    ['vg.gongfa', '开场心法', 'sel', [...none(), ...S.rows.item.filter(r => r.item.vg?.type === '功法' && r.item.vg?.sub !== '神通' && (!r.item.vg.owner || r.item.vg.owner === it?.id || r.item.id === v.gongfa)).map(r => [r.item.id, r.item.name || '（未命名）'])]],
     ['lore', '传记（一段一行）', 'lore'], ['vg.note', '备注', 'note']]
 }
-const LABELS = { name: '名字', lore: '台词／传记', 'vg.text': '效果／行动', 'vg.traits': '特性', 'vg.pattern': '行动规律', 'vg.note': '备注', 'vg.source': '来源', 'vg.star': '星级', 'vg.threat': '威胁', 'vg.kind': '大类', 'vg.skill': '小类', 'vg.route': '路数', 'vg.owner': '所属角色', 'vg.type': '种类', 'vg.sub': '细类', 'vg.tags': '标签', 'vg.hp': '气血', 'vg.sx': '神识', 'vg.height': '身高', 'vg.group': '分组', 'vg.loot': '随身物品', 'vg.short': '单字', 'vg.race': '种族', 'vg.school': '门派', 'vg.routes': '路数', 'vg.action': '动作' }
+// 「＋添加」时能挑哪些（照电脑编辑器：起始牌库只挑自己的普通牌，神识牌只挑神识牌）
+const PICKERS = {
+  'vg.loot': () => S.rows.item,
+  'vg.items': cur => S.rows.item.filter(r => r.item.vg?.type === '物品' && (!r.item.vg.owner || r.item.vg.owner === cur.id) && !(cur.vg.items || []).includes(r.item.id)),
+  'vg.sxc': cur => S.rows.card.filter(r => r.item.vg?.kind === '神识' && !(cur.vg.sxc || []).includes(r.item.id)),
+  'vg.deck': cur => S.rows.card.filter(r => r.item.vg?.owner === cur.id && !SP.includes(r.item.vg.kind) && !(cur.vg.deck || []).some(d => d.card === r.item.id)),
+}
+const nameOf = (k, id) => S.rows[k]?.find(r => r.item.id === id)?.item.name || '（已删除）'
+
+// ---------------- 连带改别的条目（存成那一条自己的改动，一样同步、一样能撤回） ----------------
+async function touchOther(kind, id, fn) {
+  const r = S.rows[kind].find(x => x.item.id === id); if (!r) return false
+  const it = JSON.parse(JSON.stringify(r.item)); it.vg ||= {}
+  const before = JSON.stringify(it); fn(it.vg, it)
+  if (JSON.stringify(it) === before) return false
+  await sync.saveEdit(KINDS[kind].rel, id, it); r.item = it
+  return true
+}
+function setDeckIn(cv, cardId, n) {
+  const deck = cv.deck || (cv.deck = []), i = deck.findIndex(d => d.card === cardId)
+  if (n <= 0) { if (i >= 0) deck.splice(i, 1) } else if (i >= 0) deck[i].n = n; else deck.push({ card: cardId, n })
+}
+// 起始物品的来源里有「开局携带」，不是了就拿掉（同电脑编辑器 syncStartSources）
+async function syncStartSources(cur) {
+  const start = new Set(S.rows.char.flatMap(r => (cur && r.item.id === cur.id ? cur : r.item).vg?.items || []))
+  for (const r of S.rows.item) {
+    if (r.item.vg?.type !== '物品') continue
+    const want = start.has(r.item.id)
+    await touchOther('item', r.item.id, v => {
+      const parts = String(v.source || '').split('、').map(s => s.trim()).filter(Boolean)
+      if (parts.includes('开局携带') !== want) v.source = (want ? [...parts, '开局携带'] : parts.filter(p => p !== '开局携带')).join('、')
+    })
+  }
+}
+// 改牌的大类：照电脑编辑器 changeCardKind
+async function cardKindSide(cur, from, to) {
+  const v = cur.vg, id = cur.id, msgs = []
+  if (from === to) return msgs
+  if (from === '神识') {
+    const hs = S.rows.char.filter(r => (r.item.vg?.sxc || []).includes(id)).map(r => r.item)
+    for (const c of hs) await touchOther('char', c.id, cv => { cv.sxc = cv.sxc.filter(x => x !== id) })
+    if (hs.length) msgs.push(`不再是${hs.map(c => c.name).join('、')}的神识牌`)
+    if (!SP.includes(to) && !v.owner && hs.length === 1) { v.owner = hs[0].id; v.count = 0; msgs.push(`归到${hs[0].name}的进阶牌`) }
+    v.tags = (v.tags || []).filter(t => t !== '通用神识')
+  }
+  if (SP.includes(to) && !SP.includes(from)) {
+    if (v.owner) await touchOther('char', v.owner, cv => {
+      if ((cv.deck || []).some(d => d.card === id)) { cv.deck = cv.deck.filter(d => d.card !== id); msgs.push('移出' + nameOf('char', v.owner) + '的起始牌库') }
+      if (to === '神识' && !(cv.sxc || []).includes(id)) { cv.sxc = [...(cv.sxc || []), id]; msgs.push('成为' + nameOf('char', v.owner) + '的神识牌') }
+    })
+    v.count = 0
+  }
+  if (SP.includes(to)) { v.star = 0; v.route = ''; v.owner = ''; v.skill = '' }
+  else if (!v.star) v.star = 1
+  return msgs
+}
+// 改了一格以后要连带改的；没有就返回 null
+function sideEffects(kind, cur, path, old, val) {
+  if (kind === 'card' && path === 'vg.kind') return cardKindSide(cur, old, val)
+  if (kind === 'card' && path === 'vg.owner') return (async () => { if (old) await touchOther('char', old, cv => { cv.deck = (cv.deck || []).filter(d => d.card !== cur.id) }); cur.vg.count = 0; return [] })()
+  if (kind === 'card' && path === 'vg.count') return (async () => { if (cur.vg.owner) await touchOther('char', cur.vg.owner, cv => setDeckIn(cv, cur.id, val)); return [] })()
+  if (kind === 'char' && path === 'vg.deck') return (async () => {
+    for (const id of new Set([...(old || []), ...(val || [])].map(d => d.card))) { const n = (val || []).find(d => d.card === id)?.n || 0; await touchOther('card', id, cv => { if ((cv.count ?? 0) !== n) cv.count = n }) }
+    return []
+  })()
+  if (kind === 'char' && path === 'vg.items') return (async () => { for (const id of val || []) await touchOther('item', id, iv => { if (!iv.owner) iv.owner = cur.id }); await syncStartSources(cur); return [] })()
+  return null
+}
+// 删掉一条时，把别的条目里指着它的拿掉（起始牌库、神识牌、起始物品、开场心法、随身物品）
+async function cleanupRefs(kind, id) {
+  if (kind === 'card') for (const r of S.rows.char) await touchOther('char', r.item.id, cv => { if ((cv.deck || []).some(d => d.card === id)) cv.deck = cv.deck.filter(d => d.card !== id); if ((cv.sxc || []).includes(id)) cv.sxc = cv.sxc.filter(x => x !== id) })
+  if (kind === 'item') {
+    for (const r of S.rows.char) await touchOther('char', r.item.id, cv => { if ((cv.items || []).includes(id)) cv.items = cv.items.filter(x => x !== id); if (cv.gongfa === id) cv.gongfa = '' })
+    for (const r of S.rows.enemy) await touchOther('enemy', r.item.id, ev => { if ((ev.loot || []).includes(id)) ev.loot = ev.loot.filter(x => x !== id) })
+  }
+  if (kind === 'char') {   // 他的起始物品拿掉「开局携带」；物品的所属本来只给起始物品用，跟着清掉
+    for (const r of S.rows.item) if (r.item.vg?.type === '物品') await touchOther('item', r.item.id, v => { if (v.owner === id) v.owner = '' })
+    await syncStartSources(null)
+  }
+}
+const LABELS = { name: '名字', lore: '台词／传记', 'vg.text': '效果／行动', 'vg.traits': '特性', 'vg.pattern': '行动规律', 'vg.note': '备注', 'vg.source': '来源', 'vg.star': '星级', 'vg.threat': '威胁', 'vg.kind': '大类', 'vg.skill': '小类', 'vg.route': '路数', 'vg.owner': '所属角色', 'vg.type': '种类', 'vg.sub': '细类', 'vg.tags': '标签', 'vg.hp': '气血', 'vg.sx': '神识', 'vg.height': '身高', 'vg.group': '分组', 'vg.loot': '随身物品', 'vg.short': '单字', 'vg.race': '种族', 'vg.school': '门派', 'vg.routes': '路数', 'vg.action': '动作', 'vg.deck': '起始牌库', 'vg.items': '起始物品', 'vg.sxc': '神识牌', 'vg.gongfa': '开场心法', 'vg.count': '开局张数' }
 
 // 台词、传记存的是 HTML：只有转成一行一行的文字再转回去一字不差的才在手机上改，有别的格式就只读
 const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
@@ -350,33 +436,38 @@ function openEditor(kind, id) {
     body.querySelectorAll('.fld[data-p]').forEach(f => f.classList.toggle('changed', ch.some(([p]) => p === f.dataset.p)))
     const diffEl = body.querySelector('.diffline')
     diffEl.hidden = !ch.length
-    diffEl.textContent = '改了：' + ch.map(([p, l, t]) => ['text', 'note', 'lore', 'loot', 'multi'].includes(t) ? l.replace(/（.*$/, '') : `${l.replace(/（.*$/, '')} ${fmt(getP(base, p), t)}→${fmt(getP(cur, p), t)}`).join('、')
+    diffEl.textContent = '改了：' + ch.map(([p, l, t]) => ['text', 'note', 'lore', 'idlist', 'deck', 'multi', 'sxwho'].includes(t) ? l.replace(/（.*$/, '') : `${l.replace(/（.*$/, '')} ${fmt(getP(base, p), t)}→${fmt(getP(cur, p), t)}`).join('、')
     body.querySelector('.revert').hidden = isNew || !ch.length
     st.textContent = isNew ? '新建 · 未同步' : ch.length ? '未同步' : ''
   }
-  let dirty = false
+  let dirty = false, side = Promise.resolve()
   const set = (path, val, redraw) => {
     dirty = true
+    const old = JSON.parse(JSON.stringify(getP(cur, path) ?? null))
     setP(cur, path, val)
     if (path === 'name') sh.querySelector('.bt').textContent = val || '（未命名）'
     // 改大类、种类：小类、细类、标签跟着清（同电脑编辑器）
     if (path === 'vg.kind' && !(SKILLS[val] || []).includes(cur.vg.skill)) cur.vg.skill = ''
     if (path === 'vg.type') { if (!(ITEM_TYPES[val] || []).includes(cur.vg.sub)) cur.vg.sub = ''; if (val !== '装备') cur.vg.tags = (cur.vg.tags || []).filter(t => t !== '神兵') }
-    save()
-    if (redraw) draw(); else refresh()
+    const sp = sideEffects(kind, cur, path, old, val)
+    if (!sp) { save(); if (redraw) draw(); else refresh(); return }
+    // 连带改别的条目：改完再存这一条、重画（大类改了格子会变）
+    side = side.then(() => sp).then(async msgs => {
+      await loadAll(); save(); if (redraw) draw(); else refresh()
+      if (msgs?.length) toast('「' + (cur.name || '未命名') + '」' + msgs.join('，'), 3200)
+    }).catch(e => toast('连带改没成功：' + e.message, 3500))
   }
 
   function draw() {
     const v = cur.vg
     fields = fieldsFor(kind, cur)
     let facts = [cur.id]
-    if (kind === 'card' && ['神识', '神摧'].includes(v.kind)) facts.unshift(v.kind + '牌（大类要在电脑上改）')
     if (kind === 'enemy' && v.demo) facts.unshift('demo：' + v.demo)
-    if (kind === 'char') facts.unshift(`起始牌库 ${(v.deck || []).reduce((n, d) => n + (d.n || 0), 0)} 张、神识牌 ${(v.sxc || []).length} 张（在电脑上改）`)
+    if (kind === 'char' && v.demo) facts.unshift('demo：' + v.demo)
     let html = `<div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join('')}</div><div class="diffline" hidden></div>`
     for (const [path, label, type, op] of fields) html += fieldHTML(kind, path, label, type, getP(cur, path), op, cur)
     html += `<button class="revert" hidden>撤回这条在手机上的改动</button>`
-    if (kind !== 'char') html += `<button class="revert del">${isNew ? '不要这条新建的' : '删除这条'}</button>`
+    html += `<button class="revert del">${isNew ? '不要这条新建的' : '删除这条'}</button>`
     if (row.conflict) html = `<p class="diffline" style="color:var(--warn)">这条手机、电脑都改了，先去「同步」页挑一版，挑完才能接着改。</p>` + html
     body.innerHTML = html
     if (row.conflict) body.querySelectorAll('input,textarea,.fld button,.del').forEach(x => x.disabled = true)
@@ -404,7 +495,7 @@ function openEditor(kind, id) {
         f.querySelectorAll('[data-v]').forEach(x => { const n = +x.dataset.v; x.classList.toggle('on', type.startsWith('stars') ? (n === 0 ? val === 0 : n <= val) : x.dataset.v === String(val)) })
       })
       f.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
-        set(path, b.dataset.s, ['vg.kind', 'vg.type'].includes(path))
+        set(path, b.dataset.s, ['vg.kind', 'vg.type', 'vg.owner'].includes(path))
         f.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b))
       })
       f.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
@@ -413,34 +504,63 @@ function openEditor(kind, id) {
         set(path, a); b.classList.toggle('on', i < 0)
       })
       f.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
-        const n = Math.max(0, (+getP(cur, path) || 0) + +b.dataset.d)
+        const n = Math.max(0, (+f.querySelector('.v').textContent || 0) + +b.dataset.d)
         set(path, n); f.querySelector('.v').textContent = n
+      })
+      // 起始牌库：每行 ↑ − 张数 ＋
+      f.querySelectorAll('[data-dk]').forEach(b => b.onclick = () => {
+        const deck = JSON.parse(JSON.stringify(cur.vg.deck || [])), i = +b.dataset.i
+        if (b.dataset.dk === 'up') { if (i > 0) [deck[i - 1], deck[i]] = [deck[i], deck[i - 1]] }
+        else { deck[i].n = Math.max(0, (deck[i].n || 0) + +b.dataset.dk); if (!deck[i].n) deck.splice(i, 1) }
+        set(path, deck, true)
+      })
+      f.querySelector('[data-adddeck]')?.addEventListener('click', () => {
+        const list = PICKERS['vg.deck'](cur)
+        if (!list.length) { toast('没有可加的牌：起始牌库只放所属是' + (cur.name || '这个角色') + '的普通牌'); return }
+        pickEntry('card', list, id => set(path, [...(cur.vg.deck || []), { card: id, n: 1 }], true))
+      })
+      // 神识牌的携带角色：改的是角色的神识牌清单
+      f.querySelectorAll('[data-sx]').forEach(b => b.onclick = async () => {
+        const on = !b.classList.contains('on')
+        await touchOther('char', b.dataset.sx, cv => { cv.sxc = on ? [...(cv.sxc || []).filter(x => x !== id), id] : (cv.sxc || []).filter(x => x !== id) })
+        await loadAll(); renderPill(); autoSync(); b.classList.toggle('on', on)
       })
       f.querySelector('[data-newgroup]')?.addEventListener('click', () => {
         const g = (prompt('新分组的名字（比如 第二章）') || '').trim()
         if (g) set(path, g, true)
       })
       f.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => set(path, (getP(cur, path) || []).filter(x => x !== b.dataset.rm), true))
-      f.querySelector('[data-addloot]')?.addEventListener('click', () => pickItem(idPick => set(path, [...(getP(cur, path) || []), idPick], true)))
+      f.querySelector('[data-addloot]')?.addEventListener('click', () => {
+        const pk = f.dataset.k, list = (PICKERS[path] || (() => S.rows[pk]))(cur)
+        if (!list.length) { toast('没有可加的了'); return }
+        pickEntry(pk, list, idPick => set(path, [...(getP(cur, path) || []), idPick], true))
+      })
     })
     body.querySelector('.revert:not(.del)').onclick = async () => {
-      if (!confirm('撤回这条在手机上的所有改动？')) return
-      clearTimeout(saveT); await saving
+      if (!confirm('撤回这条在手机上的所有改动？\n（连带改到的别的条目不会跟着撤回，要撤到那一条里撤。）')) return
+      clearTimeout(saveT); await side; await saving
       await sync.dropEdit(rel, id); await loadAll(); closeSheet(sh)
     }
     const del = body.querySelector('.del')
     if (del) del.onclick = async () => {
-      if (!confirm(isNew ? '不要这条新建的？' : `删除「${cur.name || '未命名'}」？\n同步后电脑上也会删掉；电脑编辑器的条目库「已删除」里能找回。`)) return
-      clearTimeout(saveT); await saving
-      if (isNew) await sync.dropEdit(rel, id); else await sync.deleteEntry(rel, id)
-      await loadAll(); closeSheet(sh); toast(isNew ? '没建' : '删了，下次同步写上去'); autoSync()
+      const more = kind === 'char' ? '\n角色页、所属是他的牌和物件都留着，要处理在电脑上弄。' : kind === 'card' ? '\n角色的起始牌库、神识牌里有它的，一起拿掉。' : kind === 'item' ? '\n角色的起始物品、开场心法、敌人的随身物品里有它的，一起拿掉。' : ''
+      if (!confirm(isNew ? '不要这条新建的？' : `删除「${cur.name || '未命名'}」？\n同步后电脑上也会删掉；电脑编辑器的条目库「已删除」里能找回。` + more)) return
+      clearTimeout(saveT); await side; await saving
+      await dropOrDelete()
+      await loadAll(); await cleanupRefs(kind, id); await loadAll(); closeSheet(sh); toast(isNew ? '没建' : '删了，下次同步写上去'); autoSync()
     }
   }
 
+  // 新建的可能已经同步上去了：看当下云端那份里有没有，有就删、没有就只撤手机上的
+  const dropOrDelete = async () => {
+    await loadAll()
+    const r = S.rows[kind].find(x => x.item.id === id)
+    if (r && r.base) await sync.deleteEntry(rel, id); else await sync.dropEdit(rel, id)
+  }
   // 返回时先把最后一下存掉；新建的什么都没填就不留
   sh.querySelector('.back').onclick = async () => {
-    clearTimeout(saveT)
-    if (isNew && !String(cur.name || '').trim() && !String(cur.vg.text || '').trim()) { await saving; await sync.dropEdit(rel, id); await loadAll() }
+    clearTimeout(saveT); await side
+    if (isNew && !String(cur.name || '').trim() && !String(cur.vg.text || '').trim()) { await saving; await dropOrDelete(); await loadAll(); await cleanupRefs(kind, id); await loadAll() }
     else if (dirty) await flush()
     else await saving
     closeSheet(sh)
@@ -461,11 +581,11 @@ async function newEntry(kind) {
   openEditor(kind, e.id)
 }
 
-// 选一件物件（随身物品用）
-function pickItem(cb) {
-  const sh = openSheet('选一件物件', '', `<input type="search" class="pickq" placeholder="搜名字" style="width:100%;height:40px;border-radius:12px;border:1px solid var(--line);padding:0 12px;font-size:17px;margin-bottom:10px"><div class="picklist"></div>`)
+// 挑一条（随身物品、起始物品、起始牌库、神识牌用）
+function pickEntry(kind, rows, cb) {
+  const sh = openSheet('选一' + (kind === 'card' ? '张牌' : '件' + KINDS[kind].label), '', `<input type="search" class="pickq" placeholder="搜名字" style="width:100%;height:40px;border-radius:12px;border:1px solid var(--line);padding:0 12px;font-size:17px;margin-bottom:10px"><div class="picklist"></div>`)
   const list = sh.querySelector('.picklist'), q = sh.querySelector('.pickq')
-  const draw = () => { const s = q.value.trim(); list.innerHTML = S.rows.item.filter(r => !s || (r.item.name || '').includes(s)).slice(0, 120).map(r => rowHTML('item', r).replace('data-open=', 'data-pickitem=')).join('') }
+  const draw = () => { const s = q.value.trim(); list.innerHTML = rows.filter(r => !s || (r.item.name || '').includes(s)).slice(0, 150).map(r => rowHTML(kind, r).replace('data-open=', 'data-pickitem=')).join('') }
   q.addEventListener('input', draw); draw()
   list.addEventListener('click', ev => { const b = ev.target.closest('[data-pickitem]'); if (!b) return; ev.stopPropagation(); cb(b.dataset.pickitem.split(/:(.*)/)[1]); closeSheet(sh) })
 }
@@ -481,9 +601,17 @@ function fieldHTML(kind, path, label, type, val, op, cur) {
   else if (type === 'group') {
     const gs = [...new Set([...S.rows.enemy.map(r => r.item.vg?.group).filter(Boolean), val].filter(Boolean))]
     inner = `<div class="seg wrap">${[['', '（无）'], ...opts(gs)].map(([k, l]) => `<button data-s="${esc(k)}" class="${String(val ?? '') === k ? 'on' : ''}">${esc(l)}</button>`).join('')}<button data-newgroup>＋新分组</button></div>`
-  } else if (type === 'loot') {
-    const names = (val || []).map(i => [i, S.rows.item.find(r => r.item.id === i)?.item.name || i])
-    inner = `<div class="seg wrap">${names.map(([i, n]) => `<button data-rm="${esc(i)}">${esc(n)} ×</button>`).join('')}<button data-addloot>＋添加</button></div>`
+  } else if (type === 'idlist') {
+    inner = `<div class="seg wrap">${(val || []).map(i => `<button data-rm="${esc(i)}">${esc(nameOf(op, i))} ×</button>`).join('')}<button data-addloot>＋添加</button></div>`
+  } else if (type === 'deck') {
+    const total = (val || []).reduce((s, d) => s + (d.n || 0), 0)
+    label += ` · 共 ${total} 张`
+    inner = `<div class="deck">${(val || []).map((d, i) => { const c = S.rows.card.find(r => r.item.id === d.card)?.item; return `<div class="dk"><span style="color:${c ? ROUTE[c.vg?.route] || 'inherit' : '#aaa'}">${esc(c ? c.name || '（未命名）' : '（已删除）')}</span><button data-dk="up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button data-dk="-1" data-i="${i}">−</button><b>${d.n}</b><button data-dk="1" data-i="${i}">＋</button></div>` }).join('')}</div><div class="seg wrap" style="margin-top:8px"><button data-adddeck>＋加牌</button></div>`
+  } else if (type === 'sxwho') {
+    inner = `<div class="seg wrap">${S.rows.char.map(r => `<button data-sx="${esc(r.item.id)}" class="${(r.item.vg?.sxc || []).includes(cur.id) ? 'on' : ''}">${esc(r.item.name || '（未命名）')}</button>`).join('')}</div>`
+  } else if (type === 'deckn') {
+    const n = S.chars.get(cur.vg.owner)?.vg?.deck?.find(d => d.card === cur.id)?.n || 0
+    inner = `<div class="step"><button data-d="-1">−</button><div class="v">${n}</div><button data-d="1">＋</button></div>`
   } else if (type === 'lore') {
     const t = loreText(kind, cur.lore || '')
     inner = t == null ? `<div class="lore">${cur.lore}</div><p class="note">这段有加粗、换行之外的格式，手机上不改，用电脑编辑器。</p>` : `<textarea class="small" rows="2">${esc(t)}</textarea>`
@@ -499,7 +627,7 @@ function fieldHTML(kind, path, label, type, val, op, cur) {
     const big2 = type === 'num5' ? `<button class="sm" data-d="5">+5</button>` : ''
     inner = `<div class="step">${big}<button data-d="-1">−</button><div class="v">${esc(val ?? 0)}</div><button data-d="1">＋</button>${big2}</div>`
   }
-  return `<div class="fld" data-p="${path}" data-t="${type}"><label>${esc(label)}</label>${inner}</div>`
+  return `<div class="fld" data-p="${path}" data-t="${type}"${type === 'idlist' ? ` data-k="${op}"` : ''}><label>${esc(label)}</label>${inner}</div>`
 }
 
 // ---------------- 文字框里改数字：光标停在数字上，右下出现 −／＋ ----------------
@@ -558,7 +686,7 @@ async function renderSync() {
   html += `<div class="box"><h3>没同步的改动 · ${edits.length}</h3>${edits.length ? edits.map(e => `<button class="row" style="--bar:${e.mine ? '#d9b56a' : '#c98a7a'}" ${e.mine ? `data-open="${kindOfRel(e.rel)}:${esc(e.id)}"` : ''}><div class="bd"><div class="nm">${e.mine ? '' : '删除：'}${!e.base ? '新建：' : ''}${esc((e.mine || e.base)?.name || '（未命名）')}</div><div class="mt">${esc(KINDS[kindOfRel(e.rel)]?.label)} · ${new Date(e.at).toLocaleString('zh-CN', { hour12: false })}</div></div></button>`).join('') : '<p class="note">没有。</p>'}</div>`
   html += `<div class="box"><h3>同步方式</h3><div class="seg">${Object.values(BACKENDS).map(x => `<button data-be="${x.id}" class="${x.id === b.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div><p class="note">有没同步的改动时不能换。以后回国换坚果云或小服务器，只多一种同步方式，别的不变。</p>${st.signedIn && b.id !== 'local' ? `<button class="big light" data-act="logout">${b.id === 'github' ? '清掉令牌' : '退出登录'}</button>` : ''}</div>`
   html += `<div class="box"><h3>金陵字体</h3><p class="note">${fontHas ? '已经存在手机里。' : '还没下载（约 14 MB，同步成功后自动下载一次）。'}</p>${fontHas ? '' : '<button class="big light" data-act="font">现在下载</button>'}</div>`
-  html += `<div class="box"><p class="note">页面排版、拖动、新起一行，角色的起始牌库、神识牌，牌改成神识牌、神摧牌，这些用电脑编辑器。</p></div>`
+  html += `<div class="box"><p class="note">页面排版（拖动、新起一行、新建角色页）、用语规则用电脑编辑器。</p></div>`
   if (S.tab === 'sync' && !S.q.trim()) $('#main').innerHTML = html
 }
 const CF_LABEL = k => LABELS[k] || k
@@ -578,7 +706,8 @@ function conflictHTML(key, c) {
     fs.map(p => `<div class="fn">${esc(CF_LABEL(p))}</div><button class="opt on" data-f="${esc(p)}" data-side="mine"><b>手机版</b>${esc(fmtAny(getP(c.mine, p)))}</button><button class="opt" data-f="${esc(p)}" data-side="theirs"><b>电脑版</b>${esc(fmtAny(getP(c.theirs, p)))}</button>`).join('') +
     `<button class="big" data-pick="save">按选的保存</button></div>`
 }
-const fmtAny = v => v == null || v === '' ? '（空）' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+const nameAny = id => { for (const k of Object.keys(KINDS)) { const r = S.rows[k]?.find(x => x.item.id === id); if (r) return r.item.name || id } return id }
+const fmtAny = v => v == null || v === '' ? '（空）' : Array.isArray(v) ? (v.length ? v.map(x => typeof x === 'string' ? nameAny(x) : x?.card ? nameAny(x.card) + '×' + x.n : JSON.stringify(x)).join('、') : '（空）') : typeof v === 'object' ? JSON.stringify(v) : S.chars.has(v) ? S.chars.get(v).name : String(v)
 
 // ---------------- 点击 ----------------
 // 词条解释：点上了色的词条（列表里点整行是打开编辑）
