@@ -34,29 +34,35 @@ export async function pull(rel) {
 }
 
 // ---- 手机上的改动 ----
+// mine = null 表示删掉这条；新建的条目 base 是 null
 export async function saveEdit(rel, id, mine) {
   const key = rel + '#' + id
   let e = await db.get('edits', key)
   if (!e) {
     const f = await file(rel)
-    e = { rel, id, base: clone(f.data.items.find(x => x.id === id)) }
+    e = { rel, id, base: clone(f.data.items.find(x => x.id === id) ?? null) }
   }
-  e.mine = clone(mine); e.at = Date.now()
+  e.mine = clone(mine ?? null); e.at = Date.now()
   if (same(e.mine, e.base)) await db.del('edits', key)
   else await db.put('edits', key, e)
 }
 export const dropEdit = (rel, id) => db.del('edits', rel + '#' + id)
+export const deleteEntry = (rel, id) => saveEdit(rel, id, null)
 
-// 一个条目文件在手机上看到的样子：云端上次的版本 + 手机的改动
+// 一个条目文件在手机上看到的样子：云端上次的版本 + 手机的改动（删掉的不列，新建的排在最后）
 export async function view(rel) {
   const f = await file(rel)
   if (!f) return null
   const eds = new Map((await db.all('edits')).filter(([, e]) => e.rel === rel).map(([, e]) => [e.id, e]))
   const cfs = new Set((await db.all('conflicts')).filter(([, c]) => c.rel === rel).map(([, c]) => c.id))
-  return f.data.items.map(x => {
-    const e = eds.get(x.id)
-    return { item: e ? e.mine : x, edited: !!e, conflict: cfs.has(x.id), base: x }
-  })
+  const out = []
+  for (const x of f.data.items) {
+    const e = eds.get(x.id); eds.delete(x.id)
+    if (e && e.mine == null) continue
+    out.push({ item: e ? e.mine : x, edited: !!e, conflict: cfs.has(x.id), base: x })
+  }
+  for (const e of eds.values()) if (e.mine) out.push({ item: e.mine, edited: true, isNew: !e.base, conflict: cfs.has(e.id), base: e.base })
+  return out
 }
 
 // ---- 冲突 ----
@@ -65,7 +71,12 @@ export async function resolve(key, merged) {
   const c = await db.get('conflicts', key)
   if (!c) return
   const f = await file(c.rel)
-  if (f) { const i = f.data.items.findIndex(x => x.id === c.id); if (i >= 0 && c.theirs) f.data.items[i] = clone(c.theirs); await db.put('files', c.rel, f) }
+  if (f) {   // 手机里存的云端样子换成电脑版
+    const i = f.data.items.findIndex(x => x.id === c.id)
+    if (c.theirs) { if (i >= 0) f.data.items[i] = clone(c.theirs); else f.data.items.push(clone(c.theirs)) }
+    else if (i >= 0) f.data.items.splice(i, 1)
+    await db.put('files', c.rel, f)
+  }
   if (same(merged, c.theirs)) await db.del('edits', key)
   else await db.put('edits', key, { rel: c.rel, id: c.id, base: clone(c.theirs), mine: clone(merged), at: Date.now() })
   await db.del('conflicts', key)
@@ -109,8 +120,13 @@ async function pushFile(rel, edits, report, tries = 0) {
   for (const e of edits) {
     const i = items.findIndex(x => x.id === e.id)
     const theirs = i < 0 ? null : items[i]
-    if (same(theirs, e.mine)) applied.push(e)                                  // 云端已经是这样
-    else if (theirs && same(theirs, e.base)) { items[i] = clone(e.mine); applied.push(e); changed = true }
+    if (same(theirs, e.mine)) applied.push(e)                                  // 云端已经是这样（删掉的也已经没了）
+    else if (same(theirs, e.base)) {                                           // 云端没动过：用手机的
+      if (e.mine == null) items.splice(i, 1)                                   // 删掉
+      else if (i < 0) items.push(clone(e.mine))                                // 新建
+      else items[i] = clone(e.mine)
+      applied.push(e); changed = true
+    }
     else conflicts.push({ rel, id: e.id, base: e.base, mine: e.mine, theirs: clone(theirs), at: Date.now() })
   }
   let etag = r.etag
