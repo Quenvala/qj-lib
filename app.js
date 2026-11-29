@@ -424,9 +424,41 @@ function openSheet(title, sub, bodyHTML) {
   el.className = 'sheet'
   el.innerHTML = `<div class="bar"><button class="back">‹ 返回</button><div class="bt">${esc(title)}</div><div class="st">${esc(sub || '')}</div></div><div class="body">${bodyHTML}</div>`
   el.querySelector('.back').onclick = () => closeSheet(el)
+  swipeBack(el)
   $('#sheets').append(el)
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')))
   return el
+}
+// 往右滑返回（11-29 用户要）：页跟着手指走，滑过三分之一或甩一下就等于点「返回」；
+// 在输入框里、或能左右滚的地方开始滑不算
+function swipeBack(el) {
+  let x0, y0, t0, dx, on, skip
+  const scrollsX = n => { for (; n && n !== el; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false }
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || el !== $('#sheets').lastElementChild) { skip = true; return }
+    const t = e.target
+    skip = !!t.closest('input,textarea,select,[contenteditable]') || scrollsX(t)
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); dx = 0; on = false
+  }, { passive: true })
+  el.addEventListener('touchmove', e => {
+    if (skip) return
+    const ddx = e.touches[0].clientX - x0, ddy = e.touches[0].clientY - y0
+    if (!on) {
+      if (Math.abs(ddx) < 10 && Math.abs(ddy) < 10) return
+      if (ddx <= 0 || Math.abs(ddy) > Math.abs(ddx)) { skip = true; return }
+      on = true; el.style.transition = 'none'
+    }
+    dx = Math.max(0, ddx); el.style.transform = `translateX(${dx}px)`
+    e.preventDefault()
+  }, { passive: false })
+  el.addEventListener('touchend', () => {
+    if (skip || !on) return
+    on = false; el.style.transition = ''
+    const go = dx > el.clientWidth / 3 || (dx > 40 && dx / (Date.now() - t0) > 0.5)
+    el.style.transform = ''
+    if (go) el.querySelector('.back').click()
+  })
+  el.addEventListener('touchcancel', () => { on = false; el.style.transition = ''; el.style.transform = '' })
 }
 function closeSheet(el) {
   document.activeElement?.blur?.()
