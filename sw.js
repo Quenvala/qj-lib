@@ -1,6 +1,6 @@
 ﻿// ç¦»çº¿ç”¨ï¼šæŠŠç¨‹åºæœ¬èº«å­˜åœ¨æ‰‹æœºé‡Œã€‚æœ‰ç½‘å…ˆå–æ–°çš„ï¼ˆæ”¹äº†ç¨‹åºé©¬ä¸Šç”Ÿæ•ˆï¼‰ï¼Œæ²¡ç½‘ç”¨å­˜ç€çš„ã€‚
 // æ•°æ®ä¸ç»è¿‡è¿™é‡Œï¼ˆæ•°æ®åœ¨ IndexedDBï¼Œè§ db.jsï¼‰ã€‚
-const V = 'qj-shell-7'
+const V = 'qj-shell-8'
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'db.js', 'sync.js', 'errors.js', 'config.js', 'auth-ms.js', 'backend-local.js', 'backend-onedrive.js', 'backend-github.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png']
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())) })
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('qj-shell-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())) })
