@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="设定库">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+<title>倾绝设定库</title>
+</head>
+<body>
+<header id="top">
+  <div class="title">倾绝设定库</div>
+  <button id="pill" class="pill">…</button>
+</header>
+<div id="searchbar"><input id="q" type="search" placeholder="搜索牌、物件、敌人、规则" autocomplete="off" enterkeyhint="search"><button id="qx" class="qx" aria-label="清空">×</button></div>
+<div id="chips"></div>
+<main id="main"></main>
+<nav id="tabs">
+  <button data-tab="card">牌</button>
+  <button data-tab="item">物件</button>
+  <button data-tab="enemy">敌人</button>
+  <button data-tab="rules">规则</button>
+  <button data-tab="sync">同步</button>
+</nav>
+<div id="sheets"></div>
+<div id="nudge" hidden><span id="nudgeNum"></span><button data-d="-1">−</button><button data-d="1">＋</button></div>
+<div id="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
