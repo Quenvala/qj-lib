@@ -128,3 +128,9 @@ mark { background: #f6e3a1; color: inherit; border-radius: 2px; }
 #nudge span { font-family: var(--jl); font-size: 20px; min-width: 40px; text-align: center; }
 #nudge button { width: 48px; height: 40px; border-radius: 10px; background: #444; font-size: 22px; color: #fff; }
 #toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--safe-b) + 70px); transform: translateX(-50%); background: rgba(40,40,40,.92); color: #fff; padding: 9px 16px; border-radius: 12px; font-size: 14.5px; max-width: 86vw; }
+.seg [data-adddeck] { background: transparent; border: 1px dashed #b9b2a3; color: #555; }
+.deck .dk { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.deck .dk span { flex: 1; font-family: var(--jl); font-size: 17px; }
+.deck .dk button { width: 40px; height: 36px; border-radius: 10px; background: #ebe6db; font-size: 18px; }
+.deck .dk button:disabled { opacity: .35; }
+.deck .dk b { min-width: 26px; text-align: center; font-family: var(--jl); font-size: 20px; font-weight: normal; }
