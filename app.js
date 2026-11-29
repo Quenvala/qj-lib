@@ -10,18 +10,97 @@ import * as auth from './auth-ms.js'
 const BACKENDS = { github: githubBackend, local: localBackend, onedrive: onedriveBackend }
 const ROUTE = { 威势: '#FF6D01', 玄虚: '#FF00FF', 刚鸷: '#CC0000', 精微: '#1155CC', 摧灭: '#9900FF', 飘渺: '#188038', 无相: '#6f6f6f' }
 const KINDS = {
-  card: { rel: '条目/牌.json', label: '牌' },
-  item: { rel: '条目/物件.json', label: '物件' },
-  enemy: { rel: '条目/敌人.json', label: '敌人' },
+  card: { rel: '条目/牌.json', label: '牌', prefix: 'c' },
+  item: { rel: '条目/物件.json', label: '物件', prefix: 'i' },
+  enemy: { rel: '条目/敌人.json', label: '敌人', prefix: 'e' },
+  char: { rel: '条目/角色.json', label: '角色', prefix: 'h' },
 }
-// 各类条目能在手机上改的格子：[路径, 名字, 样式]
-const FIELDS = {
-  card: [['name', '名字', 'line'], ['vg.star', '星级', 'stars0'], ['vg.threat', '威胁', 'threat'], ['vg.text', '效果', 'text'], ['vg.note', '备注', 'note']],
-  item: [['name', '名字', 'line'], ['vg.star', '星级', 'stars'], ['vg.text', '效果', 'text'], ['vg.source', '来源', 'note'], ['vg.note', '备注', 'note']],
-  enemy: [['name', '名字', 'line'], ['vg.hp', '气血', 'num5'], ['vg.sx', '神识', 'num'], ['vg.height', '身高（厘米）', 'num5'], ['vg.text', '行动', 'text'], ['vg.traits', '特性', 'text'], ['vg.pattern', '行动规律', 'note'], ['vg.note', '备注', 'note']],
+// 选项照电脑编辑器（编辑器\entries.js）
+const NORMAL_KINDS = ['武艺', '法术', '绝技', '身法', '真气', '仪态']   // 神识、神摧要连带改角色的清单，手机上不改大类
+const SKILLS = {
+  武艺: ['拳脚', '剑术', '刀法', '长兵', '短械', '暗器', '重器', '箭术', '软兵'],
+  法术: ['咒法', '真言', '妖法', '仙诀', '符术'],
+  绝技: ['机关术', '奇门', '气功', '邪术', '炼形', '炼器', '烧丹', '毒术', '医术', '厨艺', '锻造', '诗书', '博物', '志怪', '术数', '佛法', '道术', '杂学', '音律'],
+}
+const ROUTES = Object.keys(ROUTE)
+const ITEM_TYPES = {
+  物品: ['符箓', '灵丹', '药石', '毒物', '佳肴', '杂物', '奇珍'],
+  装备: ['剑', '刀', '长兵', '短械', '暗器', '重器', '盾', '弓', '软兵', '机关器', '乐器', '护甲', '妖丹', '奇毒', '法宝'],
+  功法: ['心法', '神通'],
+}
+const DEFAULTS = {
+  card: () => ({ owner: '', kind: '武艺', skill: '', route: '', star: 1, count: 1, action: '', text: '', note: '', threat: null }),
+  item: () => ({ owner: '', type: '物品', sub: '', tags: [], star: 1, source: '', text: '', note: '' }),
+  enemy: () => ({ short: '', color: '', group: '', hp: 0, sx: 0, height: 0, loot: [], traits: '', pattern: '', text: '', note: '', demo: '' }),
+}
+const uid = p => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6)
+const none = l => [['', l || '（无）']]
+const opts = a => a.map(x => [x, x])
+const charOpts = () => [['', '不限'], ...(S.rows.char || []).map(r => [r.item.id, r.item.name || '（未命名）'])]
+// 各类条目能在手机上改的格子：[路径, 名字, 样式, 选项]
+function fieldsFor(kind, it) {
+  const v = it?.vg || {}
+  if (kind === 'card') {
+    const sp = ['神识', '神摧'].includes(v.kind)
+    return [['name', '名字', 'line'],
+      ...(sp ? [] : [['vg.kind', '大类', 'sel', opts(NORMAL_KINDS)],
+        ...(SKILLS[v.kind] ? [['vg.skill', '小类', 'sel', [...none(), ...opts(SKILLS[v.kind])]]] : []),
+        ['vg.route', '路数', 'sel', [...none(), ...opts(ROUTES)]],
+        ['vg.owner', '所属角色', 'sel', charOpts()],
+        ['vg.star', '星级', 'stars']]),
+      ['vg.threat', '威胁', 'threat'], ['vg.text', '效果', 'text'], ['vg.action', '动作（动画用）', 'line'], ['vg.note', '备注', 'note']]
+  }
+  if (kind === 'item') return [['name', '名字', 'line'], ['vg.type', '种类', 'sel', opts(Object.keys(ITEM_TYPES))],
+    ['vg.sub', '细类', 'sel', [...none(), ...opts(ITEM_TYPES[v.type] || [])]], ['vg.owner', '所属角色', 'sel', charOpts()],
+    ...(v.type === '装备' ? [['vg.tags', '标签', 'multi', opts(['神兵'])]] : []),
+    ['vg.star', '星级', 'stars'], ['vg.text', '效果', 'text'], ['vg.source', '来源', 'note'], ['vg.note', '备注', 'note']]
+  if (kind === 'enemy') return [['name', '名字', 'line'], ['vg.short', '单字', 'line'], ['vg.group', '分组', 'group'],
+    ['vg.hp', '气血', 'num5'], ['vg.sx', '神识', 'num'], ['vg.height', '身高（厘米，连帽子武器）', 'num5'],
+    ['vg.text', '行动（一行一个「行动名：效果」）', 'text'], ['vg.traits', '特性（一行一条「名：效果」）', 'text'], ['vg.pattern', '行动规律', 'note'],
+    ['vg.loot', '随身物品', 'loot'], ['lore', '台词（一行一句「行动名：「台词」」）', 'lore'], ['vg.note', '备注', 'note']]
+  return [['name', '名字', 'line'], ['vg.short', '单字', 'line'], ['vg.race', '种族', 'line'], ['vg.school', '门派', 'line'],
+    ['vg.hp', '气血', 'num5'], ['vg.sx', '神识', 'num'], ['vg.height', '身高（厘米）', 'num5'], ['vg.routes', '路数', 'multi', opts(ROUTES)],
+    ['lore', '传记（一段一行）', 'lore'], ['vg.note', '备注', 'note']]
+}
+const LABELS = { name: '名字', lore: '台词／传记', 'vg.text': '效果／行动', 'vg.traits': '特性', 'vg.pattern': '行动规律', 'vg.note': '备注', 'vg.source': '来源', 'vg.star': '星级', 'vg.threat': '威胁', 'vg.kind': '大类', 'vg.skill': '小类', 'vg.route': '路数', 'vg.owner': '所属角色', 'vg.type': '种类', 'vg.sub': '细类', 'vg.tags': '标签', 'vg.hp': '气血', 'vg.sx': '神识', 'vg.height': '身高', 'vg.group': '分组', 'vg.loot': '随身物品', 'vg.short': '单字', 'vg.race': '种族', 'vg.school': '门派', 'vg.routes': '路数', 'vg.action': '动作' }
+
+// 台词、传记存的是 HTML：只有转成一行一行的文字再转回去一字不差的才在手机上改，有别的格式就只读
+const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+const escT = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const LORE = {
+  enemy: {
+    toText: h => (h.match(/<p>.*?<\/p>/g) || []).map(p => { const m = p.match(/^<p>(?:<strong>([^<]*)<\/strong>：)?([^<]*)<\/p>$/); if (!m) throw 0; return m[1] != null ? unesc(m[1]) + '：' + unesc(m[2]) : unesc(m[2]) }).join('\n'),
+    toHtml: t => t.split('\n').filter(l => l.trim()).map(l => { const m = l.match(/^([^：「]+)：(.*)$/); return m ? `<p><strong>${escT(m[1])}</strong>：${escT(m[2])}</p>` : `<p>${escT(l)}</p>` }).join(''),
+  },
+  char: {
+    toText: h => (h.match(/<p>.*?<\/p>/g) || []).map(p => { const m = p.match(/^<p>([^<]*)<\/p>$/); if (!m) throw 0; return unesc(m[1]) }).join('\n'),
+    toHtml: t => t.split('\n').filter(l => l.trim()).map(l => `<p>${escT(l)}</p>`).join(''),
+  },
+}
+function loreText(kind, html) {
+  if (!html) return ''
+  try { const t = LORE[kind].toText(html); return LORE[kind].toHtml(t) === html ? t : null } catch { return null }
 }
 
-const S = { tab: 'card', q: '', filter: { card: 'all', item: 'all', enemy: 'all' }, rows: {}, chars: new Map(), dir: null, pending: 0, conflicts: 0, busy: false, err: '' }
+// 词条（用语规则.json）：效果文字里认出来上色，点一下看解释。只有六类词条有颜色（用户定的颜色规矩）
+const KW_COLORS = { 架势: '#2f6f9f', 造诣: '#a8452c', 妨害: '#8a4bb0', 增益: '#2f8a52', 标签: '#4b4a45', 特殊: '#ff6d01' }
+const KW = { re: null, map: new Map(), sym: {} }
+function loadKw(g) {
+  const cols = { ...KW_COLORS, ...(g?.colors || {}) }
+  const list = (g?.keywords || []).filter(k => k.name && k.cat !== '备用')
+  KW.map = new Map(list.map(k => [k.name, { ...k, color: KW_COLORS[k.cat] ? cols[k.cat] : '' }]))
+  KW.sym = g?.catSym || {}
+  KW.re = list.length ? new RegExp(list.map(k => k.name).sort((a, b) => b.length - a.length).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null
+}
+function rich(text) {
+  text = String(text ?? '')
+  if (!KW.re) return esc(text)
+  let out = '', last = 0
+  text.replace(KW.re, (m, i) => { const k = KW.map.get(m); out += esc(text.slice(last, i)) + `<span class="kw" data-kw="${esc(m)}"${k?.color ? ` style="color:${k.color}"` : ''}>${esc(m)}</span>`; last = i + m.length; return m })
+  return out + esc(text.slice(last))
+}
+
+const S = { tab: 'card', q: '', filter: { card: 'all', item: 'all', enemy: 'all', char: 'all' }, rows: {}, chars: new Map(), dir: null, pending: 0, conflicts: 0, busy: false, err: '' }
 const $ = s => document.querySelector(s)
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const getP = (o, p) => p.split('.').reduce((a, k) => a?.[k], o)
@@ -34,9 +113,9 @@ function hl(text, q) { const s = esc(text); if (!q) return s; const i = s.toLowe
 // ---------------- 读本地数据 ----------------
 async function loadAll() {
   for (const [k, K] of Object.entries(KINDS)) S.rows[k] = (await sync.view(K.rel)) || []
-  const ch = await sync.file('条目/角色.json')
-  S.chars = new Map((ch?.data.items || []).map(c => [c.id, c]))
+  S.chars = new Map(S.rows.char.map(r => [r.item.id, r.item]))
   S.dir = (await sync.file('目录.json'))?.data || null
+  loadKw((await sync.file('用语规则.json'))?.data)
   S.pending = (await db.all('edits')).length
   S.conflicts = (await db.all('conflicts')).length
 }
@@ -106,7 +185,7 @@ function passFilter(tab, it) {
   if (f.startsWith('g:')) return v.group === f.slice(2)
   return v.owner === f
 }
-function searchText(it) { const v = it.vg || {}; return [it.name, v.text, v.traits, v.pattern, v.note, v.source, v.skill, v.sub, v.kind, v.route].filter(Boolean).join('\n').toLowerCase() }
+function searchText(it) { const v = it.vg || {}; return [it.name, v.text, v.traits, v.pattern, v.note, v.source, v.skill, v.sub, v.kind, v.route, v.race, v.school, strip(it.lore)].filter(Boolean).join('\n').toLowerCase() }
 function snippet(it, q) {
   const v = it.vg || {}
   const body = [v.text, v.traits, v.pattern].filter(Boolean).join('\n')
@@ -128,12 +207,16 @@ function rowHTML(kind, r, q) {
   } else if (kind === 'item') {
     bar = S.chars.get(v.owner)?.vg?.color || '#bbb'
     mt = [v.type, v.sub, S.chars.get(v.owner)?.name, ...(v.tags || [])].filter(Boolean).join(' · ')
-  } else {
+  } else if (kind === 'enemy') {
     bar = v.color || '#bbb'
     mt = `气血 ${v.hp ?? '—'} · 神识 ${v.sx ?? '—'}` + (v.group ? ' · ' + v.group : '')
+  } else {
+    bar = v.color || '#bbb'
+    mt = [v.race, v.school].filter(Boolean).join(' · ')
   }
-  const flag = r.conflict ? '<span class="flag bad">要挑</span>' : r.edited ? '<span class="flag">未同步</span>' : ''
-  return `<button class="row" style="--bar:${esc(bar)}" data-open="${kind}:${esc(it.id)}">${th}<div class="bd"><div class="nm">${hl(it.name, q)}<span class="star">${stars(v.star)}</span></div><div class="mt">${esc(mt)}</div><div class="tx">${hl(snippet(it, q), q)}</div></div>${flag}</button>`
+  const tx = kind === 'char' ? `气血 ${v.hp ?? '—'} · 神识 ${v.sx ?? '—'} · ${(v.routes || []).join('、')}` : snippet(it, q)
+  const flag = r.conflict ? '<span class="flag bad">要挑</span>' : r.isNew ? '<span class="flag">新建·未同步</span>' : r.edited ? '<span class="flag">未同步</span>' : ''
+  return `<button class="row" style="--bar:${esc(bar)}" data-open="${kind}:${esc(it.id)}">${th}<div class="bd"><div class="nm">${hl(it.name || '（未命名）', q)}<span class="star">${stars(v.star)}</span></div><div class="mt">${esc(mt)}</div><div class="tx">${q ? hl(tx, q) : rich(tx)}</div></div>${flag}</button>`
 }
 
 function renderList() {
@@ -170,6 +253,7 @@ function renderChips() {
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab && !S.q.trim()))
   $('#qx').classList.toggle('on', !!S.q)
+  $('#fab').hidden = !S.dir || !!S.q.trim() || !DEFAULTS[S.tab]
   renderPill(); renderChips(); renderList()
 }
 
@@ -199,7 +283,7 @@ function renderRules() {
 }
 // 分类页的条目是自动摆的，手机版按类直接列出来
 const CAT_PAGES = { p_items: ['item', v => v.type === '物品'], p_equip: ['item', v => v.type === '装备'], p_xinfa: ['item', v => v.type === '功法'], p_enemies: ['enemy', () => true], p_sxc: ['card', v => v.kind === '神识'], p_shencui: ['card', v => v.kind === '神摧'] }
-const BLOCK_KIND = { card: 'card', item: 'item', enemy: 'enemy' }
+const BLOCK_KIND = { card: 'card', item: 'item', enemy: 'enemy', char: 'char' }
 function openPage(id, q) {
   const p = pageCache.get(id), meta = S.dir?.pages.find(x => x.id === id)
   const title = p?.title || meta?.title || id
@@ -240,7 +324,7 @@ function openSheet(title, sub, bodyHTML) {
 }
 function closeSheet(el) {
   document.activeElement?.blur?.()
-  $('#nudge').hidden = true; nudgeTA = null
+  $('#nudge').hidden = true; nudgeTA = null; hideKw()
   el.classList.remove('in')
   setTimeout(() => { el.remove(); if (!$('#sheets').children.length) render() }, 230)
 }
@@ -250,62 +334,160 @@ function openEditor(kind, id) {
   const rel = KINDS[kind].rel
   const row = S.rows[kind].find(r => r.item.id === id)
   if (!row) return
-  const cur = JSON.parse(JSON.stringify(row.item)), base = row.base, v = cur.vg || {}
-  let facts = []
-  if (kind === 'card') facts = [S.chars.get(v.owner)?.name, v.kind, v.skill, v.route, v.action && '动作：' + v.action, cur.id]
-  if (kind === 'item') facts = [v.type, v.sub, S.chars.get(v.owner)?.name, ...(v.tags || []), cur.id]
-  if (kind === 'enemy') facts = [v.group, v.demo && 'demo：' + v.demo, cur.id]
-  let html = `<div class="facts">${facts.filter(Boolean).map(f => `<span>${esc(f)}</span>`).join('')}</div><div class="diffline" hidden></div>`
-  for (const [path, label, type] of FIELDS[kind]) html += fieldHTML(path, label, type, getP(cur, path))
-  if (kind === 'enemy' && cur.lore) html += `<div class="fld"><label>台词（只读）</label><div class="lore">${cur.lore}</div></div>`
-  if (row.conflict) html = `<p class="diffline" style="color:var(--warn)">这条手机、电脑都改了，先去「同步」页挑一版，挑完才能接着改。</p>` + html.replace(/<(input|textarea)/g, '<$1 disabled').replace(/<button data-/g, '<button disabled data-')
-  html += `<button class="revert" hidden>撤回这条在手机上的改动</button>`
-  const sh = openSheet(cur.name, row.edited ? '未同步' : '', html)
-  const st = sh.querySelector('.st'), diffEl = sh.querySelector('.diffline'), revert = sh.querySelector('.revert')
+  const cur = JSON.parse(JSON.stringify(row.item)), base = row.base, isNew = !base
+  cur.vg ||= {}
+  const sh = openSheet(cur.name || '（未命名）', isNew ? '新建 · 未同步' : row.edited ? '未同步' : '', '')
+  const body = sh.querySelector('.body'), st = sh.querySelector('.st')
+  let fields = []
+
+  let saveT, saving = Promise.resolve()
+  const flush = () => { clearTimeout(saveT); return saving = saving.then(async () => { await sync.saveEdit(rel, id, cur); await loadAll(); renderPill(); autoSync() }) }
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 300) }
 
   const refresh = () => {
-    const ch = FIELDS[kind].filter(([p]) => !sync.same(getP(cur, p), getP(base, p)))
-    sh.querySelectorAll('.fld[data-p]').forEach(f => f.classList.toggle('changed', ch.some(([p]) => p === f.dataset.p)))
+    const ch = isNew ? [] : fields.filter(([p]) => !sync.same(getP(cur, p), getP(base, p)))
+    body.querySelectorAll('.fld[data-p]').forEach(f => f.classList.toggle('changed', ch.some(([p]) => p === f.dataset.p)))
+    const diffEl = body.querySelector('.diffline')
     diffEl.hidden = !ch.length
-    diffEl.textContent = '改了：' + ch.map(([p, l, t]) => t === 'text' || t === 'note' ? l : `${l} ${fmt(getP(base, p), t)}→${fmt(getP(cur, p), t)}`).join('、')
-    revert.hidden = !ch.length
-    st.textContent = ch.length ? '未同步' : ''
+    diffEl.textContent = '改了：' + ch.map(([p, l, t]) => ['text', 'note', 'lore', 'loot', 'multi'].includes(t) ? l.replace(/（.*$/, '') : `${l.replace(/（.*$/, '')} ${fmt(getP(base, p), t)}→${fmt(getP(cur, p), t)}`).join('、')
+    body.querySelector('.revert').hidden = isNew || !ch.length
+    st.textContent = isNew ? '新建 · 未同步' : ch.length ? '未同步' : ''
   }
-  let saveT
-  const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => { await sync.saveEdit(rel, id, cur); await loadAll(); renderPill(); autoSync() }, 300) }
-  const set = (path, val) => { setP(cur, path, val); if (path === 'name') sh.querySelector('.bt').textContent = val; refresh(); save() }
+  let dirty = false
+  const set = (path, val, redraw) => {
+    dirty = true
+    setP(cur, path, val)
+    if (path === 'name') sh.querySelector('.bt').textContent = val || '（未命名）'
+    // 改大类、种类：小类、细类、标签跟着清（同电脑编辑器）
+    if (path === 'vg.kind' && !(SKILLS[val] || []).includes(cur.vg.skill)) cur.vg.skill = ''
+    if (path === 'vg.type') { if (!(ITEM_TYPES[val] || []).includes(cur.vg.sub)) cur.vg.sub = ''; if (val !== '装备') cur.vg.tags = (cur.vg.tags || []).filter(t => t !== '神兵') }
+    save()
+    if (redraw) draw(); else refresh()
+  }
 
-  sh.querySelectorAll('.fld[data-p]').forEach(f => {
-    const path = f.dataset.p, type = f.dataset.t
-    const inp = f.querySelector('input,textarea')
-    if (inp) {
-      if (inp.tagName === 'TEXTAREA') { grow(inp); inp.addEventListener('input', () => grow(inp)) }
-      inp.addEventListener('input', () => set(path, inp.value))
-      if (type === 'text') attachNudge(inp)
-    }
-    f.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
-      const val = b.dataset.v === 'null' ? null : +b.dataset.v
-      set(path, val)
-      f.querySelectorAll('[data-v]').forEach(x => { const n = +x.dataset.v; x.classList.toggle('on', type.startsWith('stars') ? (n === 0 ? val === 0 : n <= val) : x.dataset.v === String(val)) })
-    })
-    f.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
-      const n = Math.max(0, (+getP(cur, path) || 0) + +b.dataset.d)
-      set(path, n); f.querySelector('.v').textContent = n
-    })
-  })
-  revert.onclick = async () => {
-    if (!confirm('撤回这条在手机上的所有改动？')) return
-    await sync.dropEdit(rel, id); await loadAll(); closeSheet(sh)
+  function draw() {
+    const v = cur.vg
+    fields = fieldsFor(kind, cur)
+    let facts = [cur.id]
+    if (kind === 'card' && ['神识', '神摧'].includes(v.kind)) facts.unshift(v.kind + '牌（大类要在电脑上改）')
+    if (kind === 'enemy' && v.demo) facts.unshift('demo：' + v.demo)
+    if (kind === 'char') facts.unshift(`起始牌库 ${(v.deck || []).reduce((n, d) => n + (d.n || 0), 0)} 张、神识牌 ${(v.sxc || []).length} 张（在电脑上改）`)
+    let html = `<div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join('')}</div><div class="diffline" hidden></div>`
+    for (const [path, label, type, op] of fields) html += fieldHTML(kind, path, label, type, getP(cur, path), op, cur)
+    html += `<button class="revert" hidden>撤回这条在手机上的改动</button>`
+    if (kind !== 'char') html += `<button class="revert del">${isNew ? '不要这条新建的' : '删除这条'}</button>`
+    if (row.conflict) html = `<p class="diffline" style="color:var(--warn)">这条手机、电脑都改了，先去「同步」页挑一版，挑完才能接着改。</p>` + html
+    body.innerHTML = html
+    if (row.conflict) body.querySelectorAll('input,textarea,.fld button,.del').forEach(x => x.disabled = true)
+    bind()
+    refresh()
   }
-  refresh()
+
+  function bind() {
+    body.querySelectorAll('.fld[data-p]').forEach(f => {
+      const path = f.dataset.p, type = f.dataset.t
+      const inp = f.querySelector('input,textarea')
+      if (inp) {
+        if (inp.tagName === 'TEXTAREA') { grow(inp); inp.addEventListener('input', () => grow(inp)) }
+        const pv = f.querySelector('.rich')
+        inp.addEventListener('input', () => {
+          if (type === 'lore') set('lore', LORE[kind].toHtml(inp.value))
+          else set(path, inp.value)
+          if (pv) pv.innerHTML = rich(inp.value)
+        })
+        if (type === 'text') attachNudge(inp)
+      }
+      f.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+        const val = b.dataset.v === 'null' ? null : +b.dataset.v
+        set(path, val)
+        f.querySelectorAll('[data-v]').forEach(x => { const n = +x.dataset.v; x.classList.toggle('on', type.startsWith('stars') ? (n === 0 ? val === 0 : n <= val) : x.dataset.v === String(val)) })
+      })
+      f.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+        set(path, b.dataset.s, ['vg.kind', 'vg.type'].includes(path))
+        f.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b))
+      })
+      f.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+        const a = [...(getP(cur, path) || [])], i = a.indexOf(b.dataset.m)
+        if (i >= 0) a.splice(i, 1); else a.push(b.dataset.m)
+        set(path, a); b.classList.toggle('on', i < 0)
+      })
+      f.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+        const n = Math.max(0, (+getP(cur, path) || 0) + +b.dataset.d)
+        set(path, n); f.querySelector('.v').textContent = n
+      })
+      f.querySelector('[data-newgroup]')?.addEventListener('click', () => {
+        const g = (prompt('新分组的名字（比如 第二章）') || '').trim()
+        if (g) set(path, g, true)
+      })
+      f.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => set(path, (getP(cur, path) || []).filter(x => x !== b.dataset.rm), true))
+      f.querySelector('[data-addloot]')?.addEventListener('click', () => pickItem(idPick => set(path, [...(getP(cur, path) || []), idPick], true)))
+    })
+    body.querySelector('.revert:not(.del)').onclick = async () => {
+      if (!confirm('撤回这条在手机上的所有改动？')) return
+      clearTimeout(saveT); await saving
+      await sync.dropEdit(rel, id); await loadAll(); closeSheet(sh)
+    }
+    const del = body.querySelector('.del')
+    if (del) del.onclick = async () => {
+      if (!confirm(isNew ? '不要这条新建的？' : `删除「${cur.name || '未命名'}」？\n同步后电脑上也会删掉；电脑编辑器的条目库「已删除」里能找回。`)) return
+      clearTimeout(saveT); await saving
+      if (isNew) await sync.dropEdit(rel, id); else await sync.deleteEntry(rel, id)
+      await loadAll(); closeSheet(sh); toast(isNew ? '没建' : '删了，下次同步写上去'); autoSync()
+    }
+  }
+
+  // 返回时先把最后一下存掉；新建的什么都没填就不留
+  sh.querySelector('.back').onclick = async () => {
+    clearTimeout(saveT)
+    if (isNew && !String(cur.name || '').trim() && !String(cur.vg.text || '').trim()) { await saving; await sync.dropEdit(rel, id); await loadAll() }
+    else if (dirty) await flush()
+    else await saving
+    closeSheet(sh)
+  }
+  draw()
+  if (isNew) setTimeout(() => body.querySelector('.fld[data-p="name"] input')?.focus(), 300)
 }
-function fmt(v, t) { if (t === 'threat' && v == null) return '自动'; return v ?? '空' }
+
+// 新建：照列表上筛的那一类填好
+async function newEntry(kind) {
+  const f = S.filter[kind] || 'all', vg = DEFAULTS[kind]()
+  if (kind === 'card') { if (f.startsWith('k:')) { vg.kind = f.slice(2); vg.star = 0 } else if (f !== 'all') vg.owner = f }
+  if (kind === 'item' && f.startsWith('t:')) vg.type = f.slice(2)
+  if (kind === 'enemy' && f.startsWith('g:')) vg.group = f.slice(2)
+  const e = { id: uid(KINDS[kind].prefix), name: '', lore: '', img: '', vg }
+  await sync.saveEdit(KINDS[kind].rel, e.id, e)
+  await loadAll(); render()
+  openEditor(kind, e.id)
+}
+
+// 选一件物件（随身物品用）
+function pickItem(cb) {
+  const sh = openSheet('选一件物件', '', `<input type="search" class="pickq" placeholder="搜名字" style="width:100%;height:40px;border-radius:12px;border:1px solid var(--line);padding:0 12px;font-size:17px;margin-bottom:10px"><div class="picklist"></div>`)
+  const list = sh.querySelector('.picklist'), q = sh.querySelector('.pickq')
+  const draw = () => { const s = q.value.trim(); list.innerHTML = S.rows.item.filter(r => !s || (r.item.name || '').includes(s)).slice(0, 120).map(r => rowHTML('item', r).replace('data-open=', 'data-pickitem=')).join('') }
+  q.addEventListener('input', draw); draw()
+  list.addEventListener('click', ev => { const b = ev.target.closest('[data-pickitem]'); if (!b) return; ev.stopPropagation(); cb(b.dataset.pickitem.split(/:(.*)/)[1]); closeSheet(sh) })
+}
+
+function fmt(v, t) { if (t === 'threat' && v == null) return '自动'; if (t === 'sel' && v === '') return '无'; if (t === 'sel' && S.chars.has(v)) return S.chars.get(v).name; return v ?? '空' }
 function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px' }
-function fieldHTML(path, label, type, val) {
+function fieldHTML(kind, path, label, type, val, op, cur) {
   let inner = ''
   if (type === 'line') inner = `<input type="text" value="${esc(val)}" enterkeyhint="done">`
-  else if (type === 'text') inner = `<textarea rows="2" enterkeyhint="enter">${esc(val)}</textarea>`
-  else if (type === 'note') inner = `<textarea class="small" rows="1">${esc(val)}</textarea>`
+  else if (type === 'text') inner = `<textarea rows="2" enterkeyhint="enter">${esc(val)}</textarea><div class="rich">${rich(val)}</div>`
+  else if (type === 'sel') inner = `<div class="seg wrap">${op.map(([k, l]) => `<button data-s="${esc(k)}" class="${String(val ?? '') === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`
+  else if (type === 'multi') inner = `<div class="seg wrap">${op.map(([k, l]) => `<button data-m="${esc(k)}" class="${(val || []).includes(k) ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`
+  else if (type === 'group') {
+    const gs = [...new Set([...S.rows.enemy.map(r => r.item.vg?.group).filter(Boolean), val].filter(Boolean))]
+    inner = `<div class="seg wrap">${[['', '（无）'], ...opts(gs)].map(([k, l]) => `<button data-s="${esc(k)}" class="${String(val ?? '') === k ? 'on' : ''}">${esc(l)}</button>`).join('')}<button data-newgroup>＋新分组</button></div>`
+  } else if (type === 'loot') {
+    const names = (val || []).map(i => [i, S.rows.item.find(r => r.item.id === i)?.item.name || i])
+    inner = `<div class="seg wrap">${names.map(([i, n]) => `<button data-rm="${esc(i)}">${esc(n)} ×</button>`).join('')}<button data-addloot>＋添加</button></div>`
+  } else if (type === 'lore') {
+    const t = loreText(kind, cur.lore || '')
+    inner = t == null ? `<div class="lore">${cur.lore}</div><p class="note">这段有加粗、换行之外的格式，手机上不改，用电脑编辑器。</p>` : `<textarea class="small" rows="2">${esc(t)}</textarea>`
+  }
+  if (type === 'note') inner = `<textarea class="small" rows="1">${esc(val)}</textarea>`
   else if (type === 'stars' || type === 'stars0') {
     const opts = type === 'stars0' ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5]
     inner = `<div class="seg stars">${opts.map(n => `<button data-v="${n}" class="${(n === 0 ? val === 0 : n <= (val || 0)) ? 'on' : ''}">${n === 0 ? '0' : '★'}</button>`).join('')}</div>`
@@ -372,22 +554,23 @@ async function renderSync() {
   else if (b.id === 'onedrive' && !st.signedIn) html += `<button class="big" data-act="login">登录微软账号</button>`
   else html += `<button class="big" data-act="sync" ${S.busy ? 'disabled' : ''}>${S.busy ? '同步中…' : '立即同步'}</button>`
   html += `</div>`
-  html += `<div class="box"><h3>没同步的改动 · ${edits.length}</h3>${edits.length ? edits.map(e => `<button class="row" style="--bar:#d9b56a" data-open="${kindOfRel(e.rel)}:${esc(e.id)}"><div class="bd"><div class="nm">${esc(e.mine?.name)}</div><div class="mt">${esc(KINDS[kindOfRel(e.rel)]?.label)} · ${new Date(e.at).toLocaleString('zh-CN', { hour12: false })}</div></div></button>`).join('') : '<p class="note">没有。</p>'}</div>`
+  html += `<div class="box"><h3>没同步的改动 · ${edits.length}</h3>${edits.length ? edits.map(e => `<button class="row" style="--bar:${e.mine ? '#d9b56a' : '#c98a7a'}" ${e.mine ? `data-open="${kindOfRel(e.rel)}:${esc(e.id)}"` : ''}><div class="bd"><div class="nm">${e.mine ? '' : '删除：'}${!e.base ? '新建：' : ''}${esc((e.mine || e.base)?.name || '（未命名）')}</div><div class="mt">${esc(KINDS[kindOfRel(e.rel)]?.label)} · ${new Date(e.at).toLocaleString('zh-CN', { hour12: false })}</div></div></button>`).join('') : '<p class="note">没有。</p>'}</div>`
   html += `<div class="box"><h3>同步方式</h3><div class="seg">${Object.values(BACKENDS).map(x => `<button data-be="${x.id}" class="${x.id === b.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div><p class="note">有没同步的改动时不能换。以后回国换坚果云或小服务器，只多一种同步方式，别的不变。</p>${st.signedIn && b.id !== 'local' ? `<button class="big light" data-act="logout">${b.id === 'github' ? '清掉令牌' : '退出登录'}</button>` : ''}</div>`
   html += `<div class="box"><h3>金陵字体</h3><p class="note">${fontHas ? '已经存在手机里。' : '还没下载（约 14 MB，同步成功后自动下载一次）。'}</p>${fontHas ? '' : '<button class="big light" data-act="font">现在下载</button>'}</div>`
-  html += `<div class="box"><p class="note">试做版 · 只改条目的文字和数字；页面排版、拖动、新起一行用电脑编辑器。</p></div>`
+  html += `<div class="box"><p class="note">页面排版、拖动、新起一行，角色的起始牌库、神识牌，牌改成神识牌、神摧牌，这些用电脑编辑器。</p></div>`
   if (S.tab === 'sync' && !S.q.trim()) $('#main').innerHTML = html
 }
-const CF_LABEL = k => Object.values(FIELDS).flat().find(([p]) => p === k)?.[1] || k
+const CF_LABEL = k => LABELS[k] || k
 function cfFields(c) {
   const k = kindOfRel(c.rel), out = []
-  const paths = new Set([...FIELDS[k].map(f => f[0])])
+  const paths = new Set([...fieldsFor(k, c.mine || c.theirs).map(f => f[0])])
   const walk = (o, pre) => { for (const key of Object.keys(o || {})) { const p = pre ? pre + '.' + key : key; if (o[key] && typeof o[key] === 'object' && !Array.isArray(o[key])) walk(o[key], p); else paths.add(p) } }
   walk(c.mine, ''); walk(c.theirs, '')
   for (const p of paths) if (!sync.same(getP(c.mine, p), getP(c.theirs, p))) out.push(p)
   return out
 }
 function conflictHTML(key, c) {
+  if (!c.mine) return `<div class="box cf" data-cf="${esc(key)}"><h3>${esc(c.theirs?.name)}</h3><p>手机上删了这条，电脑上又改过。</p><button class="big" data-pick="mine-all">还是删掉</button><button class="big light" data-pick="theirs-all">留着电脑版</button></div>`
   if (!c.theirs) return `<div class="box cf" data-cf="${esc(key)}"><h3>${esc(c.mine?.name)}</h3><p>电脑上把这条删掉了，手机上改过。</p><button class="big" data-pick="mine-all">恢复成手机版</button><button class="big light" data-pick="theirs-all">也删掉，不要手机的改动</button></div>`
   const fs = cfFields(c)
   return `<div class="box cf" data-cf="${esc(key)}"><h3>${esc(c.mine?.name || c.theirs?.name)}</h3><p class="note">手机、电脑都改了这条。每一格挑一版，再点保存。</p>` +
@@ -397,7 +580,22 @@ function conflictHTML(key, c) {
 const fmtAny = v => v == null || v === '' ? '（空）' : typeof v === 'object' ? JSON.stringify(v) : String(v)
 
 // ---------------- 点击 ----------------
+// 词条解释：点上了色的词条（列表里点整行是打开编辑）
+function hideKw() { const p = $('#kwpop'); if (p) p.hidden = true }
+function showKw(name) {
+  const k = KW.map.get(name); if (!k) return
+  const p = $('#kwpop')
+  p.innerHTML = `<div class="kh"><b${k.color ? ` style="color:${k.color}"` : ''}>${esc((KW.sym[k.cat] || '') + k.name)}</b><span>${esc(k.cat)}</span></div><p>${esc(k.desc || '（用语规则里没写解释）')}</p>`
+  p.hidden = false
+}
+document.addEventListener('click', e => {
+  const kw = e.target.closest('.kw')
+  if (kw && !kw.closest('.row')) { showKw(kw.dataset.kw); e.stopPropagation(); return }
+  if (!e.target.closest('#kwpop')) hideKw()
+}, true)
+
 document.addEventListener('click', async e => {
+  if (e.target.closest('#fab')) { newEntry(S.tab); return }
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.tab) { S.tab = t.dataset.tab; S.q = ''; $('#q').value = ''; render(); scrollTo(0, 0); return }
   if (t.dataset.chip) { S.filter[S.tab] = t.dataset.chip; render(); scrollTo(0, 0); return }
