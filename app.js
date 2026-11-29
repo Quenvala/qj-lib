@@ -61,7 +61,7 @@ async function runSync(quiet) {
     if (!quiet || r.sent || r.conflicts) toast(r.conflicts ? `同步完：${r.sent} 条写上去了，${r.conflicts} 条两边都改了，去「同步」页挑` : r.sent ? `同步完：${r.sent} 条写上去了` : '同步完，云端没有新改动要写')
     ensureFont()
   } catch (e) {
-    S.err = e instanceof NeedLogin ? '要登录' : '没同步上'
+    S.err = e instanceof NeedLogin ? (sync.getBackend().id === 'github' ? '要填令牌' : '要登录') : '没同步上'
     if (!quiet || !(e instanceof NeedLogin)) toast((e instanceof NeedLogin ? '要先登录（同步页）：' : '同步失败：') + e.message, 3500)
   } finally {
     S.busy = false
