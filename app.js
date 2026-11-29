@@ -79,7 +79,8 @@ const LORE = {
 }
 function loreText(kind, html) {
   if (!html) return ''
-  try { const t = LORE[kind].toText(html); return LORE[kind].toHtml(t) === html ? t : null } catch { return null }
+  const h = html.replace(/<p>(\s|&nbsp;|<br\s*\/?>)*<\/p>/g, '')   // 空段落不算格式（拜霞弟子末尾多一个）
+  try { const t = LORE[kind].toText(h); return LORE[kind].toHtml(t) === h ? t : null } catch { return null }
 }
 
 // 词条（用语规则.json）：效果文字里认出来上色，点一下看解释。只有六类词条有颜色（用户定的颜色规矩）
