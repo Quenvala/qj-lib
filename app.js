@@ -308,7 +308,7 @@ function rowHTML(kind, r, q) {
   const dn = kind === 'card' ? deckN(it) : 0
   const open = dn ? `<span class="open">开场×${dn}</span>` : ''
   const flag = r.conflict ? '<span class="flag bad">要挑</span>' : r.isNew ? '<span class="flag">新建·未同步</span>' : r.edited ? '<span class="flag">未同步</span>' : ''
-  return `<button class="row" style="--bar:${esc(bar)}" data-open="${kind}:${esc(it.id)}">${th}<div class="bd"><div class="nm">${hl(it.name || '（未命名）', q)}<span class="star">${stars(v.star)}</span>${open}</div><div class="mt">${esc(mt)}</div><div class="tx">${q ? hl(tx, q) : rich(tx)}</div></div>${flag}</button>`
+  return `<button class="row" style="--bar:${esc(bar)}" data-open="${kind}:${esc(it.id)}">${th}<div class="bd"><div class="nm"><span class="n">${hl(it.name || '（未命名）', q)}</span><span class="star">${stars(v.star)}</span>${open}</div><div class="mt">${esc(mt)}</div><div class="tx">${q ? hl(tx, q) : rich(tx)}</div></div>${flag}</button>`
 }
 
 // 这张牌在所属角色起始牌库里几张
