@@ -305,10 +305,25 @@ function rowHTML(kind, r, q) {
     mt = [v.race, v.school].filter(Boolean).join(' · ')
   }
   const tx = kind === 'char' ? `气血 ${v.hp ?? '—'} · 神识 ${v.sx ?? '—'} · ${(v.routes || []).join('、')}` : snippet(it, q)
+  const dn = kind === 'card' ? deckN(it) : 0
+  const open = dn ? `<span class="open">开场×${dn}</span>` : ''
   const flag = r.conflict ? '<span class="flag bad">要挑</span>' : r.isNew ? '<span class="flag">新建·未同步</span>' : r.edited ? '<span class="flag">未同步</span>' : ''
-  return `<button class="row" style="--bar:${esc(bar)}" data-open="${kind}:${esc(it.id)}">${th}<div class="bd"><div class="nm">${hl(it.name || '（未命名）', q)}<span class="star">${stars(v.star)}</span></div><div class="mt">${esc(mt)}</div><div class="tx">${q ? hl(tx, q) : rich(tx)}</div></div>${flag}</button>`
+  return `<button class="row" style="--bar:${esc(bar)}" data-open="${kind}:${esc(it.id)}">${th}<div class="bd"><div class="nm">${hl(it.name || '（未命名）', q)}<span class="star">${stars(v.star)}</span>${open}</div><div class="mt">${esc(mt)}</div><div class="tx">${q ? hl(tx, q) : rich(tx)}</div></div>${flag}</button>`
 }
 
+// 这张牌在所属角色起始牌库里几张
+function deckN(it) { const o = it.vg?.owner; return o ? (S.chars.get(o)?.vg?.deck || []).find(d => d.card === it.id)?.n || 0 : 0 }
+// 牌列表的先后（只管显示，不动文件）：按角色 → 起始牌库（照牌库顺序）→ 星级 → 路数 → 原来的先后
+function sortCards(rows) {
+  const chars = S.rows.char.map(r => r.item.id)
+  const ci = o => { const i = chars.indexOf(o); return i < 0 ? 999 : i }
+  const deckPos = it => { const d = S.chars.get(it.vg?.owner)?.vg?.deck || []; const i = d.findIndex(x => x.card === it.id && x.n > 0); return i < 0 ? 999 : i }
+  const ri = r => { const i = ROUTES.indexOf(r); return i < 0 ? 99 : i }
+  return rows.map((r, i) => [r, i]).sort(([a, ai], [b, bi]) => {
+    const x = a.item, y = b.item, xv = x.vg || {}, yv = y.vg || {}
+    return ci(xv.owner) - ci(yv.owner) || deckPos(x) - deckPos(y) || (xv.star || 0) - (yv.star || 0) || ri(xv.route) - ri(yv.route) || ai - bi
+  }).map(([r]) => r)
+}
 function renderList() {
   const tab = S.tab, q = S.q.trim()
   const main = $('#main')
@@ -330,7 +345,8 @@ function renderList() {
   }
   if (tab === 'rules') return renderRules()
   if (tab === 'sync') return renderSync()
-  const rows = S.rows[tab].filter(r => passFilter(tab, r.item))
+  let rows = S.rows[tab].filter(r => passFilter(tab, r.item))
+  if (tab === 'card') rows = sortCards(rows)
   main.innerHTML = `<div class="count">${rows.length} 条</div>` + rows.map(r => rowHTML(tab, r)).join('')
 }
 
