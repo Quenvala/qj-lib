@@ -139,7 +139,8 @@ function rowHTML(kind, r, q) {
 function renderList() {
   const tab = S.tab, q = S.q.trim()
   const main = $('#main')
-  if (!S.dir) { main.innerHTML = `<div class="empty">手机里还没有设定库。<br>去「同步」页登录，然后点「立即同步」。</div>`; return }
+  if (tab === 'sync' && !q) return renderSync()
+  if (!S.dir) { main.innerHTML = `<div class="empty">手机里还没有设定库。<br>点右下角「同步」，贴上令牌，再点「保存并同步」。</div>`; return }
   if (q) { // 搜索：牌、物件、敌人、规则页一起找
     const ql = q.toLowerCase()
     let html = '', n = 0
